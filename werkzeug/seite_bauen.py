@@ -45,11 +45,19 @@ def slots(liste, klasse, beschriftung):
         </figure>''')
     return "\n".join(out)
 
-AUSSTELLUNGEN = [("2026", "Drinnen & Draußen", "Freiburg"),
-                 ("2026", "Platonic Symposium: Formen der Liebe", "Kaiserslautern"),
-                 ("2025", "Platonic Symposium", "Freiburg")]
-ausst = "\n".join(f'      <li><div class="jahr">{j}</div><div><strong>{html.escape(t)}</strong><span>{s}</span></div></li>'
-                  for j, t, s in AUSSTELLUNGEN)
+# Ausstellungen: (Jahr, Titel oder None = Titel folgt, Ort, Adresse, Zeitraum)  – neueste zuerst
+AUSSTELLUNGEN = [
+    ("2027", None, "Denizen House Eiswerk", "Köpenicker Straße 40, 10179 Berlin", "Mai bis Juni 2027"),
+    ("2026/27", "Drinnen & Draußen", "BIERLE Bar", "Schwabentorplatz 1, 79098 Freiburg im Breisgau", "Oktober 2026 bis Januar 2027"),
+    ("2026", "Platonic Symposium: Formen der Liebe", "Westpfalz-Klinikum", "Hellmut-Hartert-Straße 1, 67655 Kaiserslautern", "Januar bis April 2026"),
+    ("2025", "Platonic Symposium", "Weingut und Brennerei Andreas Dilger", "Urachstraße 3, 79102 Freiburg im Breisgau", "Juni bis August 2025"),
+]
+def _ausst_zeile(j, t, ort, adr, zeit):
+    titel = f'<strong>{html.escape(t)}</strong>' if t else '<strong class="folgt">Titel folgt</strong>'
+    return (f'      <li><div class="jahr">{j}</div><div>{titel}'
+            f'<span class="ort">{html.escape(ort)}</span><span>{html.escape(adr)}</span>'
+            f'<span class="zeit">{zeit}</span></div></li>')
+ausst = "\n".join(_ausst_zeile(*a) for a in AUSSTELLUNGEN)
 
 page = f'''<!doctype html>
 <html lang="de">
@@ -175,6 +183,10 @@ page = f'''<!doctype html>
   .liste .jahr{{font-family:var(--mono);font-size:.85rem;color:var(--muted);padding-top:4px}}
   .liste strong{{font-weight:300}}
   .liste span{{display:block;font-weight:300;color:var(--muted)}}
+  #ausstellungen .liste strong{{font-size:1.2rem;letter-spacing:-.01em}}
+  .liste .ort{{color:var(--ink);margin-top:6px}}
+  .liste .zeit{{font-family:var(--mono);font-size:.8rem;margin-top:4px}}
+  .liste .folgt{{color:var(--muted);font-style:italic}}
   .liste a{{border-bottom:1px solid var(--line)}}
   .liste a:hover{{border-color:var(--ink)}}
 

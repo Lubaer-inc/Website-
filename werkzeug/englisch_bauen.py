@@ -90,6 +90,12 @@ ersetze('"jobTitle":"Bildender Künstler","description":"Freischaffender Künstl
         '"jobTitle":"Visual artist","description":"Independent artist based in Freiburg, Germany, making figurative drawings in oil pastel."')
 ersetze('"url":"https://lukasbaermann.de/",', '"url":"https://lukasbaermann.de/en/",')
 
+# --- Ausstellungen: Zeiträume und Platzhalter ---
+for de, en in [("Mai bis Juni 2027", "May to June 2027"), ("Oktober 2026 bis Januar 2027", "October 2026 to January 2027"),
+               ("Januar bis April 2026", "January to April 2026"), ("Juni bis August 2025", "June to August 2025"),
+               ('<strong class="folgt">Titel folgt</strong>', '<strong class="folgt">Title to be announced</strong>')]:
+    ersetze(de, en)
+
 os.makedirs(f"{W}/en", exist_ok=True)
 open(f"{W}/en/index.html", "w", encoding="utf-8").write(t)
 print("ok")
