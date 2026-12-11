@@ -54,9 +54,9 @@ AUSSTELLUNGEN = [
 ]
 def _ausst_zeile(j, t, ort, adr, zeit):
     titel = f'<strong>{html.escape(t)}</strong>' if t else '<strong class="folgt">Ausstellungstitel folgt</strong>'
-    return (f'      <li><div class="jahr">{j}</div><div>{titel}'
-            f'<span class="ort">{html.escape(ort)}</span><span>{html.escape(adr)}</span>'
-            f'<span class="zeit">{zeit}</span></div></li>')
+    stadt = adr.split(", ")[-1].split(" ", 1)[1].replace(" im Breisgau", "")
+    return (f'      <li><span class="zeit">{zeit}</span>{titel}'
+            f'<span class="ort">{html.escape(ort)}, {html.escape(stadt)}</span></li>')
 ausst = "\n".join(_ausst_zeile(*a) for a in AUSSTELLUNGEN)
 
 page = f'''<!doctype html>
@@ -183,9 +183,10 @@ page = f'''<!doctype html>
   .liste .jahr{{font-family:var(--mono);font-size:.85rem;color:var(--muted);padding-top:4px}}
   .liste strong{{font-weight:300}}
   .liste span{{display:block;font-weight:300;color:var(--muted)}}
-  #ausstellungen .liste strong{{font-size:1.2rem;letter-spacing:-.01em}}
-  .liste .ort{{color:var(--ink);margin-top:6px}}
-  .liste .zeit{{font-family:var(--mono);font-size:.8rem;margin-top:4px}}
+  .ausst li{{display:block;padding:14px 0}}
+  .ausst .zeit{{font-family:var(--mono);font-size:.78rem;color:var(--muted);margin-bottom:4px}}
+  .ausst strong{{display:block;font-size:1.15rem}}
+  .ausst .ort{{color:var(--muted)}}
   .liste .folgt{{color:var(--muted);font-style:italic}}
   .liste a{{border-bottom:1px solid var(--line)}}
   .liste a:hover{{border-color:var(--ink)}}
@@ -292,7 +293,7 @@ page = f'''<!doctype html>
         <h2 class="titel">ausstellungen</h2>
         <p class="unterzeile">seit 2023 freischaffender künstler in freiburg.</p>
         <div class="strich"></div>
-        <ul class="liste">
+        <ul class="liste ausst">
 {ausst}
         </ul>
       </div>

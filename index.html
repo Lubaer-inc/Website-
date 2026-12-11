@@ -122,9 +122,10 @@
   .liste .jahr{font-family:var(--mono);font-size:.85rem;color:var(--muted);padding-top:4px}
   .liste strong{font-weight:300}
   .liste span{display:block;font-weight:300;color:var(--muted)}
-  #ausstellungen .liste strong{font-size:1.2rem;letter-spacing:-.01em}
-  .liste .ort{color:var(--ink);margin-top:6px}
-  .liste .zeit{font-family:var(--mono);font-size:.8rem;margin-top:4px}
+  .ausst li{display:block;padding:14px 0}
+  .ausst .zeit{font-family:var(--mono);font-size:.78rem;color:var(--muted);margin-bottom:4px}
+  .ausst strong{display:block;font-size:1.15rem}
+  .ausst .ort{color:var(--muted)}
   .liste .folgt{color:var(--muted);font-style:italic}
   .liste a{border-bottom:1px solid var(--line)}
   .liste a:hover{border-color:var(--ink)}
@@ -250,11 +251,11 @@
         <h2 class="titel">ausstellungen</h2>
         <p class="unterzeile">seit 2023 freischaffender künstler in freiburg.</p>
         <div class="strich"></div>
-        <ul class="liste">
-      <li><div class="jahr">2027</div><div><strong class="folgt">Ausstellungstitel folgt</strong><span class="ort">Denizen House Eiswerk</span><span>Köpenicker Straße 40, 10179 Berlin</span><span class="zeit">05/2027 bis 06/2027</span></div></li>
-      <li><div class="jahr">2026/27</div><div><strong>Drinnen &amp; Draußen</strong><span class="ort">BIERLE Bar</span><span>Schwabentorplatz 1, 79098 Freiburg im Breisgau</span><span class="zeit">10/2026 bis 01/2027</span></div></li>
-      <li><div class="jahr">2026</div><div><strong>Platonic Symposium: Formen der Liebe</strong><span class="ort">Westpfalz-Klinikum</span><span>Hellmut-Hartert-Straße 1, 67655 Kaiserslautern</span><span class="zeit">01/2026 bis 04/2026</span></div></li>
-      <li><div class="jahr">2025</div><div><strong>Platonic Symposium</strong><span class="ort">Weingut und Brennerei Andreas Dilger</span><span>Urachstraße 3, 79102 Freiburg im Breisgau</span><span class="zeit">06/2025 bis 08/2025</span></div></li>
+        <ul class="liste ausst">
+      <li><span class="zeit">05/2027 bis 06/2027</span><strong class="folgt">Ausstellungstitel folgt</strong><span class="ort">Denizen House Eiswerk, Berlin</span></li>
+      <li><span class="zeit">10/2026 bis 01/2027</span><strong>Drinnen &amp; Draußen</strong><span class="ort">BIERLE Bar, Freiburg</span></li>
+      <li><span class="zeit">01/2026 bis 04/2026</span><strong>Platonic Symposium: Formen der Liebe</strong><span class="ort">Westpfalz-Klinikum, Kaiserslautern</span></li>
+      <li><span class="zeit">06/2025 bis 08/2025</span><strong>Platonic Symposium</strong><span class="ort">Weingut und Brennerei Andreas Dilger, Freiburg</span></li>
         </ul>
       </div>
       <img class="foto" src="bilder/titel/ausstellung-2.jpg" alt="Lukas Bärmann mit Blumenvase in der Ausstellung" loading="lazy">
