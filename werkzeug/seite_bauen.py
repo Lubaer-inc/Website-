@@ -47,13 +47,13 @@ def slots(liste, klasse, beschriftung):
 
 # Ausstellungen: (Jahr, Titel oder None = Titel folgt, Ort, Adresse, Zeitraum)  – neueste zuerst
 AUSSTELLUNGEN = [
-    ("2027", None, "Denizen House Eiswerk", "Köpenicker Straße 40, 10179 Berlin", "Mai bis Juni 2027"),
-    ("2026/27", "Drinnen & Draußen", "BIERLE Bar", "Schwabentorplatz 1, 79098 Freiburg im Breisgau", "Oktober 2026 bis Januar 2027"),
-    ("2026", "Platonic Symposium: Formen der Liebe", "Westpfalz-Klinikum", "Hellmut-Hartert-Straße 1, 67655 Kaiserslautern", "Januar bis April 2026"),
-    ("2025", "Platonic Symposium", "Weingut und Brennerei Andreas Dilger", "Urachstraße 3, 79102 Freiburg im Breisgau", "Juni bis August 2025"),
+    ("2027", None, "Denizen House Eiswerk", "Köpenicker Straße 40, 10179 Berlin", "05/2027 bis 06/2027"),
+    ("2026/27", "Drinnen & Draußen", "BIERLE Bar", "Schwabentorplatz 1, 79098 Freiburg im Breisgau", "10/2026 bis 01/2027"),
+    ("2026", "Platonic Symposium: Formen der Liebe", "Westpfalz-Klinikum", "Hellmut-Hartert-Straße 1, 67655 Kaiserslautern", "01/2026 bis 04/2026"),
+    ("2025", "Platonic Symposium", "Weingut und Brennerei Andreas Dilger", "Urachstraße 3, 79102 Freiburg im Breisgau", "06/2025 bis 08/2025"),
 ]
 def _ausst_zeile(j, t, ort, adr, zeit):
-    titel = f'<strong>{html.escape(t)}</strong>' if t else '<strong class="folgt">Titel folgt</strong>'
+    titel = f'<strong>{html.escape(t)}</strong>' if t else '<strong class="folgt">Ausstellungstitel folgt</strong>'
     return (f'      <li><div class="jahr">{j}</div><div>{titel}'
             f'<span class="ort">{html.escape(ort)}</span><span>{html.escape(adr)}</span>'
             f'<span class="zeit">{zeit}</span></div></li>')

@@ -91,9 +91,9 @@ ersetze('"jobTitle":"Bildender Künstler","description":"Freischaffender Künstl
 ersetze('"url":"https://lukasbaermann.de/",', '"url":"https://lukasbaermann.de/en/",')
 
 # --- Ausstellungen: Zeiträume und Platzhalter ---
-for de, en in [("Mai bis Juni 2027", "May to June 2027"), ("Oktober 2026 bis Januar 2027", "October 2026 to January 2027"),
-               ("Januar bis April 2026", "January to April 2026"), ("Juni bis August 2025", "June to August 2025"),
-               ('<strong class="folgt">Titel folgt</strong>', '<strong class="folgt">Title to be announced</strong>')]:
+for de, en in [("05/2027 bis 06/2027", "05/2027 to 06/2027"), ("10/2026 bis 01/2027", "10/2026 to 01/2027"),
+               ("01/2026 bis 04/2026", "01/2026 to 04/2026"), ("06/2025 bis 08/2025", "06/2025 to 08/2025"),
+               ('<strong class="folgt">Ausstellungstitel folgt</strong>', '<strong class="folgt">Title to be announced</strong>')]:
     ersetze(de, en)
 
 os.makedirs(f"{W}/en", exist_ok=True)
