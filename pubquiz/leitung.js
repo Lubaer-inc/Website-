@@ -36,6 +36,10 @@ function load() {
     if (/Wie viele Schläge/.test(q[2].q)) { q[2] = neu(2); if (link) q[2].link = link; }
     if (/^Schätzfrage|Stoiber/.test(q[3].q)) q[3] = neu(3);
     if (/Söder/.test(q[6].q)) q[6] = neu(6);
+    e.ver = 5;
+  }
+  if (e?.ver === 5) { // Frage 1 ohne halbe Punkte
+    const q = e.rounds[0].qs[0]; if (q.type === 'set') { delete q.half; delete q.hint; }
     e.ver = base.ver; store.set('pq:edits', e);
   }
   if (e?.ver === base.ver) full = e;
