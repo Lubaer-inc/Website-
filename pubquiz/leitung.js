@@ -48,6 +48,10 @@ function load() {
   }
   if (e?.ver === 7) { // Fragen 5 bis 7 in Runde 1 neu
     [[4, /Reinheitsgebot/], [5, /Stadtwappen/], [6, /Weihenstephan/]].forEach(([i, alt]) => { if (alt.test(e.rounds[0].qs[i].q)) e.rounds[0].qs[i] = structuredClone(base.rounds[0].qs[i]); });
+    e.ver = 8;
+  }
+  if (e?.ver === 8) { // Runde 2 komplett neu
+    e.rounds[1] = structuredClone(base.rounds[1]);
     e.ver = base.ver; store.set('pq:edits', e);
   }
   if (e?.ver === base.ver) full = e;
