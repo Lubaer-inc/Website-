@@ -40,6 +40,10 @@ function load() {
   }
   if (e?.ver === 5) { // Frage 1 ohne halbe Punkte
     const q = e.rounds[0].qs[0]; if (q.type === 'set') { delete q.half; delete q.hint; }
+    e.ver = 6;
+  }
+  if (e?.ver === 6) { // Neue Frage 6 in Runde 1
+    if (/Noagerl/.test(e.rounds[0].qs[5].q)) e.rounds[0].qs[5] = structuredClone(base.rounds[0].qs[5]);
     e.ver = base.ver; store.set('pq:edits', e);
   }
   if (e?.ver === base.ver) full = e;
