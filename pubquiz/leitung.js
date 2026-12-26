@@ -30,13 +30,12 @@ function load() {
     const fill = (k, c) => { const own = mine.filter(q => q.kind === k); return [...own, ...free(k).slice(0, Math.max(0, c - own.length))]; };
     n.rounds[M].qs = [...fill('img', 3), ...fill('song', 2), ...free('knobel')]; e = n; e.ver = 3;
   }
-  if (e?.ver === 3) { // Neue Fassung von Frage 1, alle eigenen Einträge bleiben
-    if (/^Welche sechs Münchner/.test(e.rounds[0].qs[0].q)) e.rounds[0].qs[0] = structuredClone(base.rounds[0].qs[0]);
-    if (/^Schätzfrage/.test(e.rounds[0].qs[3].q)) e.rounds[0].qs[3] = structuredClone(base.rounds[0].qs[3]);
-    // Söder ersetzt eine selbst eingetragene Biathlonfrage, sonst Weihenstephan
-    let hit = null; e.rounds.forEach(x => x.qs.forEach((q, i) => { if (/biathlon/i.test(q.q)) hit = [x, i]; }));
-    if (!hit && /Weihenstephan/.test(e.rounds[0].qs[6].q)) hit = [e.rounds[0], 6];
-    if (hit) hit[0].qs[hit[1]] = structuredClone(base.rounds[0].qs[6]);
+  if (e?.ver === 3 || e?.ver === 4) { // Neue Fragen in Runde 1, alle eigenen Einträge bleiben
+    const q = e.rounds[0].qs, neu = i => structuredClone(base.rounds[0].qs[i]), link = q.find(x => x.audio)?.link;
+    if (/^Welche sechs Münchner/.test(q[0].q)) q[0] = neu(0);
+    if (/Wie viele Schläge/.test(q[2].q)) { q[2] = neu(2); if (link) q[2].link = link; }
+    if (/^Schätzfrage|Stoiber/.test(q[3].q)) q[3] = neu(3);
+    if (/Söder/.test(q[6].q)) q[6] = neu(6);
     e.ver = base.ver; store.set('pq:edits', e);
   }
   if (e?.ver === base.ver) full = e;
