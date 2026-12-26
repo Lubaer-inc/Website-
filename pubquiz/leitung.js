@@ -24,11 +24,20 @@ function load() {
     e = structuredClone(base); h.edits.rounds.slice(0, 4).forEach((r, a) => r.qs.forEach((q, b) => { if (!(a === 1 && b === 6 && q.n === 630)) e.rounds[a].qs[b] = q; }));
     store.set('pq:edits', e);
   }
-  if (e?.ver === 2) { // Vorversion ohne Knobelfragen: eigene Einträge behalten
+  if (e?.ver === 2) { e.ver = 3; // Vorversion ohne Knobelfragen: eigene Einträge behalten
     const n = structuredClone(base), M = n.rounds.findIndex(r => r.media), mine = e.rounds[M].qs.filter(q => q.sol || q.src || q.title || q.artist), free = k => n.rounds[M].qs.filter(q => q.kind === k);
     n.rounds.forEach((r, i) => { if (i !== M) n.rounds[i] = e.rounds[i]; });
     const fill = (k, c) => { const own = mine.filter(q => q.kind === k); return [...own, ...free(k).slice(0, Math.max(0, c - own.length))]; };
-    n.rounds[M].qs = [...fill('img', 3), ...fill('song', 2), ...free('knobel')]; e = n; store.set('pq:edits', e);
+    n.rounds[M].qs = [...fill('img', 3), ...fill('song', 2), ...free('knobel')]; e = n; e.ver = 3;
+  }
+  if (e?.ver === 3) { // Neue Fassung von Frage 1, alle eigenen Einträge bleiben
+    if (/^Welche sechs Münchner/.test(e.rounds[0].qs[0].q)) e.rounds[0].qs[0] = structuredClone(base.rounds[0].qs[0]);
+    if (/^Schätzfrage/.test(e.rounds[0].qs[3].q)) e.rounds[0].qs[3] = structuredClone(base.rounds[0].qs[3]);
+    // Söder ersetzt eine selbst eingetragene Biathlonfrage, sonst Weihenstephan
+    let hit = null; e.rounds.forEach(x => x.qs.forEach((q, i) => { if (/biathlon/i.test(q.q)) hit = [x, i]; }));
+    if (!hit && /Weihenstephan/.test(e.rounds[0].qs[6].q)) hit = [e.rounds[0], 6];
+    if (hit) hit[0].qs[hit[1]] = structuredClone(base.rounds[0].qs[6]);
+    e.ver = base.ver; store.set('pq:edits', e);
   }
   if (e?.ver === base.ver) full = e;
   build();
@@ -73,9 +82,9 @@ function ranking() {
   return rows;
 }
 function publicState() {
-  const q = R(), s = { v: H.v, phase: H.phase, r: H.r, name: q.name, tie: !!q.tie, deadline: H.deadline, kicked: H.kicked,
+  const q = R(), s = { v: H.v, phase: H.phase, r: H.r, name: q.name, tie: !!q.tie, deadline: H.deadline, k: H.k || 0, kicked: H.kicked,
     teams: ids().map(id => ({ id, name: H.teams[id].name, done: !!H.teams[id].answers?.[H.r]?.done })), acks: Object.fromEntries(ids().map(id => [id, H.teams[id].rev])) };
-  if (['open', 'grade', 'reveal'].includes(H.phase)) s.qs = q.qs.map(({ q, type, unit, hint, src }) => ({ q, type, unit, hint, img: !!src }));
+  if (['open', 'grade', 'reveal'].includes(H.phase)) s.qs = q.qs.map(({ q, type, hint, src }, i) => H.phase === 'open' && i >= (H.k || 0) ? { q: '', type } : { q, type, hint, img: !!src });
   if (H.phase === 'reveal') { s.sol = q.qs.map((x, i) => ({ sol: x.sol, info: x.info, best: 'Richtig: ' + (ids().filter(id => H.marks[H.r][id]?.[i] === 1).map(id => H.teams[id].name).join(', ') || 'niemand') })); s.marks = H.marks[H.r]; }
   if (H.phase === 'reveal' || H.phase === 'final') s.board = ranking().map(({ d, ...x }) => x);
   return s;
@@ -100,7 +109,12 @@ function receive(id, m) {
 
 /* ---------- Ablauf ---------- */
 const go = (phase, r = H.r) => { H.phase = phase; H.r = r; H.deadline = 0; scrollTo(0, 0); commit(); if (phase === 'open') sendPics(); };
-const open = r => go('open', r);
+// Folien einer Runde: 0 = Titel, 1…n = Fragen, n+1 = Übersicht mit Uhr
+const MIN = 60000, sum = () => R().qs.length + 1;
+const open = r => { H.k = 0; if (quiz.rounds[r].tie) H.k = 2; go('open', r); if (quiz.rounds[r].tie) { H.deadline = Date.now() + 2 * MIN; commit(); } };
+const step = d => { if (H.phase !== 'open' || R().tie) return; const k = Math.min(sum(), Math.max(0, (H.k || 0) + d)); if (k === H.k) return; H.k = k; if (k === sum() && !H.deadline) H.deadline = Date.now() + 5 * MIN; scrollTo(0, 0); commit(); };
+// Pfeiltasten im Leinwand-Fenster desselben Browsers
+try { new BroadcastChannel('pq').onmessage = e => { if (H && e.data?.code === H.code && Math.abs(e.data.step) === 1) step(e.data.step); }; } catch {}
 const close = () => { autoMark(H.r); go('grade'); };
 const reveal = () => { if (!H.shown.includes(H.r)) H.shown.push(H.r); go('reveal'); };
 setInterval(() => { if (H?.phase === 'open' && H.deadline) { const l = Math.ceil((H.deadline - Date.now()) / 1000); const e = $('.clock'); if (e) e.textContent = l > 0 ? `${Math.floor(l / 60)}:${String(l % 60).padStart(2, '0')}` : '0:00'; if (l <= -3) close(); } }, 500);
@@ -113,15 +127,18 @@ function draw() {
   const openDetails = [...app.querySelectorAll('details[open]')].map(d => d.id);
   let h = '', b = '';
   if (H.phase === 'lobby') {
-    h = `<div class="stack"><h1>Quizleitung</h1><p>Lasst alle Teams diesen Code scannen.</p><div class="qr">${qr(joinUrl(H.code))}</div><p>Code: <span class="code">${H.code}</span></p>
+    h = `<div class="stack"><h1>Quizleitung</h1><p>Öffne die Präsentation auf dem Fernseher oder Laptop. Die Teams scannen dort oder hier den Code.</p><a class="btn alt" target="_blank" rel="noopener" href="./#${H.code}-tv">Präsentation öffnen</a><div class="qr">${qr(joinUrl(H.code))}</div><p>Code: <span class="code">${H.code}</span></p>
     <h3>${n} ${n === 1 ? 'Team' : 'Teams'}</h3>${n ? `<ul class="chips">${ids().map(id => `<li>${esc(H.teams[id].name)}</li>`).join('')}</ul>` : '<p class="note">Noch niemand da.</p>'}</div>`;
     b = `<button data-do="next" ${n ? '' : 'disabled'}>Runde 1 starten</button>`;
   }
   if (H.phase === 'open') {
-    const done = ids().filter(id => H.teams[id].answers?.[H.r]?.done).length;
-    h = head(`${done} von ${n} Teams haben abgegeben`) + `<ul class="chips" style="margin-bottom:24px">${ids().map(id => { const a = H.teams[id].answers?.[H.r]; return `<li class="${a?.done ? 'ok' : ''}">${esc(H.teams[id].name)} · ${a?.done ? 'fertig' : `${(a?.a || []).filter(Boolean).length}/${q.qs.length}`}</li>`; }).join('')}</ul>
-    <h3 style="margin-bottom:16px">Zum Vorlesen</h3><ol class="qs">${q.qs.map((x, i) => `<li><span class="disc s">${i + 1}</span><span>${esc(x.q)}</span>${x.src ? `<img class="pic" src="${x.src}" alt="">` : ''}${x.kind === 'song' && /^https:\/\//.test(x.link || '') ? `<a class="btn alt" target="_blank" rel="noopener" href="${esc(x.link)}">Song öffnen</a>` : ''}<details id="d${i}" style="border:0;padding:0"><summary class="note">Lösung</summary><span class="sol">${esc(x.sol)}</span></details></li>`).join('')}</ol>`;
-    b = `${H.deadline ? '<span class="clock"></span>' : '<button class="alt" data-do="timer">2-Min.-Uhr</button>'}<button data-do="close">Runde schließen</button>`;
+    const done = ids().filter(id => H.teams[id].answers?.[H.r]?.done).length, k = H.k || 0, all = k >= sum();
+    const item = (x, i) => `<li><span class="disc s">${i + 1}</span><span>${esc(x.q)}</span>${x.src ? `<img class="pic" src="${x.src}" alt="">` : ''}${(x.kind === 'song' || x.audio) && /^https:\/\//.test(x.link || '') ? `<a class="btn alt" target="_blank" rel="noopener" href="${esc(x.link)}">${x.audio ? 'Audio' : 'Song'} öffnen</a>` : ''}<details id="d${i}" style="border:0;padding:0"><summary class="note">Lösung</summary><span class="sol">${esc(x.sol)}</span></details></li>`;
+    h = head(all ? 'Übersichtsfolie mit allen Fragen' : k ? `Folie: Frage ${k} von ${q.qs.length}` : 'Folie: Rundentitel')
+      + (all ? `<ol class="qs">${q.qs.map(item).join('')}</ol>` : k ? `<ol class="qs big">${item(q.qs[k - 1], k - 1)}</ol>` : '<p>Auf der Leinwand steht der Rundentitel. Mit „Weiter“ kommt die erste Frage.</p>')
+      + `<h3 style="margin:28px 0 12px">${done} von ${n} Teams haben abgegeben</h3><ul class="chips">${ids().map(id => { const a = H.teams[id].answers?.[H.r]; return `<li class="${a?.done ? 'ok' : ''}">${esc(H.teams[id].name)} · ${a?.done ? 'fertig' : `${(a?.a || []).filter(Boolean).length}/${q.qs.length}`}</li>`; }).join('')}</ul>${all && !q.tie ? '<p style="margin-top:20px"><button class="alt small" data-do="back">Letzte Frage noch einmal zeigen</button></p>' : ''}`;
+    b = all ? `${H.deadline ? '<span class="clock"></span><button class="alt" data-do="more">+1 Min.</button>' : '<button class="alt" data-do="timer">5 Min. starten</button>'}<button data-do="close">Runde schließen</button>`
+      : `${H.deadline ? '<span class="clock"></span>' : ''}<button class="alt" data-do="back" ${k ? '' : 'disabled'}>Zurück</button><button data-do="fwd">${k < q.qs.length ? 'Weiter' : H.deadline ? 'Zur Übersicht' : 'Übersicht + 5 Min.'}</button>`;
   }
   if (H.phase === 'grade') {
     h = head('Auswertung – nur du siehst das') + `<p>Die Wertung ist ein Vorschlag. Tippe auf eine Punktzahl, um sie zu ändern (0, ½, 1).</p><div class="stack">${q.qs.map((x, i) => `<section class="grade"><p><b>${i + 1}.</b> ${esc(x.q)}</p><p class="sol">${esc(x.sol)}</p><table>${ids().map(id => { const m = H.marks[H.r]?.[id]?.[i] ?? 0; return `<tr><td>${esc(H.teams[id].name)}</td><td class="ans">${esc(ans(id, H.r, i) || '–')}</td><td><button class="mark" data-m="${m}" data-id="${id}" data-i="${i}" aria-label="Punkte ${m}">${fmt(m)}</button></td></tr>`; }).join('')}</table></section>`).join('')}</div>`;
@@ -133,8 +150,8 @@ function draw() {
     b = nx > 0 && !q.tie ? `<button data-do="next">Runde ${nx + 1} starten</button>` : !q.tie && tieTop ? `<button data-do="tie">Stechfrage</button><button class="alt" data-do="final">Endstand</button>` : `<button data-do="final">Siegerehrung</button>`;
   }
   if (H.phase === 'final') { h = `<div class="stack"><h1>Endstand</h1>${board(ranking())}</div>`; b = `<button class="alt" data-do="reset">Quiz beenden und löschen</button>`; }
-  h += `<div style="margin-top:36px"><details id="more"><summary>Teams, Leinwand und Fragen</summary><div class="stack" style="padding-top:14px">
-    <a class="btn alt" target="_blank" rel="noopener" href="./#${H.code}-tv">Leinwand-Ansicht öffnen</a>
+  h += `<div style="margin-top:36px"><details id="more"><summary>Teams, Präsentation und Fragen</summary><div class="stack" style="padding-top:14px">
+    <a class="btn alt" target="_blank" rel="noopener" href="./#${H.code}-tv">Präsentation öffnen</a>
     ${H.phase !== 'lobby' ? `<div class="qr">${qr(joinUrl(H.code))}</div><p>Code: <span class="code">${H.code}</span></p>` : ''}
     ${ids().map(id => `<div class="row"><span style="flex:1">${esc(H.teams[id].name)}</span><button class="alt small" data-do="kick" data-id="${id}">Entfernen</button></div>`).join('')}
     <button class="alt" data-do="edit">Fragen, Bilder und Musik bearbeiten</button>${H.phase !== 'final' ? '<button class="alt" data-do="reset">Neu anfangen</button>' : ''}</div></details>
@@ -163,7 +180,7 @@ function edit() {
     <div>${inp('q' + k, 'Frage', q.q)}</div>
     ${q.kind !== 'song' ? `<div><label for="f${k}">Bild auswählen${q.kind === 'knobel' ? ' (freiwillig)' : ''}</label><input type="file" id="f${k}" data-file="${k}" accept="image/*"></div><img class="thumb" id="i${k}" alt="Vorschau" ${q.src ? `src="${q.src}"` : 'hidden'}><div>${inp('s' + k, 'Lösung', q.sol)}</div><div>${q.n !== undefined ? inp('n' + k, 'Richtige Zahl', String(q.n).replace('.', ',')) : inp('k' + k, 'Gilt auch als richtig (mit Komma trennen)', (q.a || []).join(', '))}</div>`
     : `<div>${inp('ti' + k, 'Titel', q.title || '')}</div><div>${inp('ar' + k, 'Interpret', q.artist || '')}</div><div>${inp('li' + k, 'Link zum Abspielen (nur für dich)', q.link || '', 'inputmode="url" placeholder="https://open.spotify.com/…"')}</div>`}</div>`; };
-  const std = (q, a, b) => { const k = `${a}_${b}`; return `<div class="stack" style="padding:12px 0"><label for="q${k}">Frage ${b + 1}</label><textarea id="q${k}" rows="3">${esc(q.q)}</textarea>${inp('s' + k, 'Lösung', q.sol)}${q.type === 'text' ? inp('k' + k, 'Gilt als richtig (mit Komma trennen)', q.a.join(', ')) : q.n !== undefined ? inp('n' + k, 'Richtige Zahl', String(q.n).replace('.', ',')) : ''}</div>`; };
+  const std = (q, a, b) => { const k = `${a}_${b}`; return `<div class="stack" style="padding:12px 0"><label for="q${k}">Frage ${b + 1}</label><textarea id="q${k}" rows="3">${esc(q.q)}</textarea>${inp('s' + k, 'Lösung', q.sol)}${q.audio ? inp('li' + k, 'Link zum Audio (nur für dich)', q.link || '', 'inputmode="url" placeholder="https://…"') : ''}${q.type === 'text' ? inp('k' + k, 'Gilt als richtig (mit Komma trennen)', q.a.join(', ')) : q.n !== undefined ? inp('n' + k, 'Richtige Zahl', String(q.n).replace('.', ',')) : ''}</div>`; };
   dlg.innerHTML = `<form class="stack"><h2>Fragen bearbeiten</h2><p class="note">Gespeichert wird nur auf diesem Gerät. Leite das Quiz also auch mit diesem Gerät.</p>${f.rounds.map((r, a) => `<details ${r.media ? 'open' : ''}><summary>${esc(r.name)}</summary>${played(a) ? '<p class="warn">Diese Runde läuft schon oder ist gespielt und lässt sich nicht mehr ändern.</p>' : `<div class="stack">${r.media ? '<p class="note">Leere Plätze werden im Quiz ausgelassen. Musik spielst du selbst ab.</p>' : ''}${r.qs.map((q, b) => q.kind ? slot(q, a, b) : std(q, a, b)).join('')}</div>`}</details>`).join('')}<p class="err" id="ee" role="alert"></p><div class="row"><button>Speichern</button><button type="button" class="alt" id="n">Abbrechen</button></div></form>`;
   const form = dlg.querySelector('form'), at = k => { const [a, b] = k.split('_'); return f.rounds[a].qs[b]; };
   $('#n').onclick = () => dlg.close();
@@ -181,7 +198,8 @@ function edit() {
       if (q.kind === 'img') { q.sol = v('s'); q.a = list(v('k')); if (q.sol && !q.a.includes(q.sol)) q.a.unshift(q.sol); if (!q.sol !== !q.src) miss.push(`Platz ${b + 1}: ${q.src ? 'Lösung' : 'Bild'} fehlt noch`); return; }
       if (q.kind === 'knobel') { q.q = v('q'); q.sol = v('s'); if (q.n === undefined) { q.a = list(v('k')); if (q.sol && !q.a.length) q.a = [q.sol]; } if (q.sol && !q.q) miss.push(`Platz ${b + 1}: Frage fehlt noch`); if (q.n === undefined) return; }
       else
- q.sol = v('s') || q.sol; if (v('k')) q.a = list(v('k'));
+ if (q.audio) q.link = v('li');
+      q.sol = v('s') || q.sol; if (v('k')) q.a = list(v('k'));
       if (v('n')) { const x = parseFloat(v('n').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); if (isFinite(x)) q.n = x; } }); });
     if (miss.length) { $('#ee').textContent = miss.join('. ') + '.'; return; }
     store.set('pq:edits', f); if (JSON.stringify(store.get('pq:edits')) !== JSON.stringify(f)) { $('#ee').textContent = 'Speichern ging nicht. Der Speicher des Browsers ist voll oder gesperrt (privater Modus?).'; return; }
@@ -194,8 +212,8 @@ document.addEventListener('click', e => {
   if (b.classList.contains('mark')) { const m = H.marks[H.r][b.dataset.id], i = b.dataset.i; m[i] = { 0: 1, 1: .5, .5: 0 }[m[i] ?? 0]; b.dataset.m = m[i]; b.textContent = fmt(m[i]); save(); return; }
   const last = quiz ? quiz.rounds.findIndex(x => x.tie) : 0;
   ({
-    next: () => open(nextRound(H.phase === 'lobby' ? -1 : H.r)), tie: () => open(last), close, reveal, reopen: () => go('open'), regrade: () => go('grade'), final: () => go('final'),
-    timer: () => { H.deadline = Date.now() + 120000; commit(); }, edit,
+    next: () => open(nextRound(H.phase === 'lobby' ? -1 : H.r)), tie: () => open(last), close, reveal, reopen: () => { H.k = sum(); go('open'); }, fwd: () => step(1), back: () => step(-1), more: () => { H.deadline = Math.max(H.deadline, Date.now()) + MIN; commit(); }, regrade: () => go('grade'), final: () => go('final'),
+    timer: () => { H.deadline = Date.now() + 5 * MIN; commit(); }, edit,
     kick: () => ask(`Team „${H.teams[b.dataset.id].name}“ entfernen?`, 'Entfernen', () => { const id = b.dataset.id; H.kicked.push(id); delete H.teams[id]; for (const m of Object.values(H.marks)) delete m[id]; net.clear('t/' + id); commit(); }),
     reset: () => ask('Alle Teams, Antworten und Punkte dieses Quiz werden gelöscht. Das lässt sich nicht rückgängig machen.', 'Löschen', () => { clearTimeout(pubT); for (const id of [...ids(), ...H.kicked]) net.clear('t/' + id); net.clear('s'); net.clear('h'); for (let i = 0; i < 12; i++) net.clear('m/' + i); store.del('pq:host'); setTimeout(() => location.reload(), 1200); })
   })[b.dataset.do]?.();
