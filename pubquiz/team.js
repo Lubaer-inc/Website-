@@ -35,7 +35,7 @@ function codeForm() {
 
 function nameForm() {
   setScene(); showBar('');
-  app.innerHTML = `<div class="stack"><h1>Hüttenquiz</h1><p>Fünf Runden, eine davon mit Bildern und Musik. Ein Handy pro Team genügt.</p>
+  app.innerHTML = `<div class="stack"><h1>Hüttenquiz</h1><p>Fünf Runden, eine davon mit Bildern, Musik und Knobelfragen. Ein Handy pro Team genügt.</p>
   <form class="stack"><div><label for="team">Wie heißt euer Team?</label><input id="team" maxlength="40" autocomplete="off" required></div><button>Mitspielen</button><div id="msg"></div></form></div>`;
   app.querySelector('form').onsubmit = e => {
     e.preventDefault();

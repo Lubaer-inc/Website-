@@ -24,11 +24,17 @@ function load() {
     e = structuredClone(base); h.edits.rounds.slice(0, 4).forEach((r, a) => r.qs.forEach((q, b) => { if (!(a === 1 && b === 6 && q.n === 630)) e.rounds[a].qs[b] = q; }));
     store.set('pq:edits', e);
   }
+  if (e?.ver === 2) { // Vorversion ohne Knobelfragen: eigene Einträge behalten
+    const n = structuredClone(base), M = n.rounds.findIndex(r => r.media), mine = e.rounds[M].qs.filter(q => q.sol || q.src || q.title || q.artist), free = k => n.rounds[M].qs.filter(q => q.kind === k);
+    n.rounds.forEach((r, i) => { if (i !== M) n.rounds[i] = e.rounds[i]; });
+    const fill = (k, c) => { const own = mine.filter(q => q.kind === k); return [...own, ...free(k).slice(0, Math.max(0, c - own.length))]; };
+    n.rounds[M].qs = [...fill('img', 3), ...fill('song', 2), ...free('knobel')]; e = n; store.set('pq:edits', e);
+  }
   if (e?.ver === base.ver) full = e;
   build();
 }
 // Leere Plätze der Medienrunde werden ausgelassen.
-const ready = q => !q.kind || (q.sol && (q.kind === 'song' || q.src));
+const ready = q => !q.kind || (q.sol && (q.kind !== 'img' || q.src));
 function build() { quiz = { rounds: full.rounds.map(r => ({ ...r, qs: r.qs.filter(ready) })) }; }
 const nextRound = r => quiz.rounds.findIndex((x, i) => i > r && !x.tie && x.qs.length);
 function login(msg = '') {
@@ -152,10 +158,10 @@ async function shrink(file) {
 function edit() {
   const f = structuredClone(full), played = r => H && (H.shown.includes(r) || (H.r === r && H.phase !== 'lobby'));
   const inp = (id, l, v, x = '') => `<label for="${id}">${l}</label><input id="${id}" value="${esc(v)}" ${x}>`;
-  const slot = (q, a, b) => { const k = `${a}_${b}`; return `<div class="slot stack" id="slot${k}"><b>${q.kind === 'img' ? 'Bild' : 'Song'} ${b + 1}</b>
-    <div><label for="t${k}">Art</label><select id="t${k}" data-kind="${k}" style="font:18px Barlow;min-height:48px;width:100%"><option value="img" ${q.kind === 'img' ? 'selected' : ''}>Bild</option><option value="song" ${q.kind === 'song' ? 'selected' : ''}>Musik</option></select></div>
+  const slot = (q, a, b) => { const k = `${a}_${b}`; return `<div class="slot stack" id="slot${k}"><b>Platz ${b + 1}</b>
+    <div><label for="t${k}">Art</label><select id="t${k}" data-kind="${k}" style="font:18px Barlow;min-height:48px;width:100%"><option value="img" ${q.kind === 'img' ? 'selected' : ''}>Bild</option><option value="song" ${q.kind === 'song' ? 'selected' : ''}>Musik</option><option value="knobel" ${q.kind === 'knobel' ? 'selected' : ''}>Knobelfrage</option></select></div>
     <div>${inp('q' + k, 'Frage', q.q)}</div>
-    ${q.kind === 'img' ? `<div><label for="f${k}">Bild auswählen</label><input type="file" id="f${k}" data-file="${k}" accept="image/*"></div><img class="thumb" id="i${k}" alt="Vorschau" ${q.src ? `src="${q.src}"` : 'hidden'}><div>${inp('s' + k, 'Lösung', q.sol)}</div><div>${inp('k' + k, 'Gilt auch als richtig (mit Komma trennen)', (q.a || []).join(', '))}</div>`
+    ${q.kind !== 'song' ? `<div><label for="f${k}">Bild auswählen${q.kind === 'knobel' ? ' (freiwillig)' : ''}</label><input type="file" id="f${k}" data-file="${k}" accept="image/*"></div><img class="thumb" id="i${k}" alt="Vorschau" ${q.src ? `src="${q.src}"` : 'hidden'}><div>${inp('s' + k, 'Lösung', q.sol)}</div><div>${q.n !== undefined ? inp('n' + k, 'Richtige Zahl', String(q.n).replace('.', ',')) : inp('k' + k, 'Gilt auch als richtig (mit Komma trennen)', (q.a || []).join(', '))}</div>`
     : `<div>${inp('ti' + k, 'Titel', q.title || '')}</div><div>${inp('ar' + k, 'Interpret', q.artist || '')}</div><div>${inp('li' + k, 'Link zum Abspielen (nur für dich)', q.link || '', 'inputmode="url" placeholder="https://open.spotify.com/…"')}</div>`}</div>`; };
   const std = (q, a, b) => { const k = `${a}_${b}`; return `<div class="stack" style="padding:12px 0"><label for="q${k}">Frage ${b + 1}</label><textarea id="q${k}" rows="3">${esc(q.q)}</textarea>${inp('s' + k, 'Lösung', q.sol)}${q.type === 'text' ? inp('k' + k, 'Gilt als richtig (mit Komma trennen)', q.a.join(', ')) : q.n !== undefined ? inp('n' + k, 'Richtige Zahl', String(q.n).replace('.', ',')) : ''}</div>`; };
   dlg.innerHTML = `<form class="stack"><h2>Fragen bearbeiten</h2><p class="note">Gespeichert wird nur auf diesem Gerät. Leite das Quiz also auch mit diesem Gerät.</p>${f.rounds.map((r, a) => `<details ${r.media ? 'open' : ''}><summary>${esc(r.name)}</summary>${played(a) ? '<p class="warn">Diese Runde läuft schon oder ist gespielt und lässt sich nicht mehr ändern.</p>' : `<div class="stack">${r.media ? '<p class="note">Leere Plätze werden im Quiz ausgelassen. Musik spielst du selbst ab.</p>' : ''}${r.qs.map((q, b) => q.kind ? slot(q, a, b) : std(q, a, b)).join('')}</div>`}</details>`).join('')}<p class="err" id="ee" role="alert"></p><div class="row"><button>Speichern</button><button type="button" class="alt" id="n">Abbrechen</button></div></form>`;
@@ -163,17 +169,19 @@ function edit() {
   $('#n').onclick = () => dlg.close();
   form.onchange = async e => {
     const { kind, file } = e.target.dataset;
-    if (kind) { const [a, b] = kind.split('_'), img = e.target.value === 'img';
-      f.rounds[a].qs[b] = img ? { kind: 'img', type: 'text', q: 'Wer oder was ist hier zu sehen?', a: [], sol: '' } : { kind: 'song', type: 'set', need: 2, half: 1, q: 'Welcher Song läuft gerade?', hint: 'Titel und Interpret: je ½ Punkt', items: [], sol: '' };
+    if (kind) { const [a, b] = kind.split('_'), v = e.target.value;
+      f.rounds[a].qs[b] = v !== 'song' ? { kind: v, type: 'text', q: v === 'img' ? 'Wer oder was ist hier zu sehen?' : '', a: [], sol: '' } : { kind: 'song', type: 'set', need: 2, half: 1, q: 'Welcher Song läuft gerade?', hint: 'Titel und Interpret: je ½ Punkt', items: [], sol: '' };
       document.getElementById('slot' + kind).outerHTML = slot(f.rounds[a].qs[b], a, +b); document.getElementById('t' + kind).focus(); }
     if (file && e.target.files[0]) { $('#ee').textContent = ''; try { const src = await shrink(e.target.files[0]); at(file).src = src; const im = document.getElementById('i' + file); im.src = src; im.hidden = false; } catch { $('#ee').textContent = 'Dieses Bild ließ sich nicht lesen. Nimm am besten ein JPG, PNG oder einen Screenshot.'; } }
   };
   form.onsubmit = e => { e.preventDefault(); const list = s => s.split(',').map(x => x.trim()).filter(Boolean), miss = [];
     f.rounds.forEach((r, a) => { if (played(a)) return; r.qs.forEach((q, b) => { const v = p => document.getElementById(`${p}${a}_${b}`)?.value.trim() || '';
       q.q = v('q') || q.q;
-      if (q.kind === 'song') { q.title = v('ti'); q.artist = v('ar'); q.link = v('li'); if (!q.title !== !q.artist) miss.push(`Song ${b + 1}: Titel und Interpret fehlen noch`); q.items = [[q.title, q.title.replace(/\s*[([].*$/, '')].filter(Boolean), [q.artist, ...q.artist.split(/\s*(?:,|&| feat\.? | ft\.? )\s*/), ...q.artist.split(/\s*(?:,|&| feat\.? | ft\.? )\s*/).map(x => x.split(' ').pop()).filter(x => x.length > 3)].filter(Boolean)]; q.sol = q.title && q.artist ? `${q.title} – ${q.artist}` : ''; return; }
-      if (q.kind === 'img') { q.sol = v('s'); q.a = list(v('k')); if (q.sol && !q.a.includes(q.sol)) q.a.unshift(q.sol); if (!q.sol !== !q.src) miss.push(`Bild ${b + 1}: ${q.src ? 'Lösung' : 'Bild'} fehlt noch`); return; }
-      q.sol = v('s') || q.sol; if (v('k')) q.a = list(v('k'));
+      if (q.kind === 'song') { q.title = v('ti'); q.artist = v('ar'); q.link = v('li'); if (!q.title !== !q.artist) miss.push(`Platz ${b + 1}: Titel und Interpret fehlen noch`); q.items = [[q.title, q.title.replace(/\s*[([].*$/, '')].filter(Boolean), [q.artist, ...q.artist.split(/\s*(?:,|&| feat\.? | ft\.? )\s*/), ...q.artist.split(/\s*(?:,|&| feat\.? | ft\.? )\s*/).map(x => x.split(' ').pop()).filter(x => x.length > 3)].filter(Boolean)]; q.sol = q.title && q.artist ? `${q.title} – ${q.artist}` : ''; return; }
+      if (q.kind === 'img') { q.sol = v('s'); q.a = list(v('k')); if (q.sol && !q.a.includes(q.sol)) q.a.unshift(q.sol); if (!q.sol !== !q.src) miss.push(`Platz ${b + 1}: ${q.src ? 'Lösung' : 'Bild'} fehlt noch`); return; }
+      if (q.kind === 'knobel') { q.q = v('q'); q.sol = v('s'); if (q.n === undefined) { q.a = list(v('k')); if (q.sol && !q.a.length) q.a = [q.sol]; } if (q.sol && !q.q) miss.push(`Platz ${b + 1}: Frage fehlt noch`); if (q.n === undefined) return; }
+      else
+ q.sol = v('s') || q.sol; if (v('k')) q.a = list(v('k'));
       if (v('n')) { const x = parseFloat(v('n').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); if (isFinite(x)) q.n = x; } }); });
     if (miss.length) { $('#ee').textContent = miss.join('. ') + '.'; return; }
     store.set('pq:edits', f); if (JSON.stringify(store.get('pq:edits')) !== JSON.stringify(f)) { $('#ee').textContent = 'Speichern ging nicht. Der Speicher des Browsers ist voll oder gesperrt (privater Modus?).'; return; }
