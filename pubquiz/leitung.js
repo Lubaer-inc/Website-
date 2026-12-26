@@ -44,6 +44,10 @@ function load() {
   }
   if (e?.ver === 6) { // Neue Frage 6 in Runde 1
     if (/Noagerl/.test(e.rounds[0].qs[5].q)) e.rounds[0].qs[5] = structuredClone(base.rounds[0].qs[5]);
+    e.ver = 7;
+  }
+  if (e?.ver === 7) { // Fragen 5 bis 7 in Runde 1 neu
+    [[4, /Reinheitsgebot/], [5, /Stadtwappen/], [6, /Weihenstephan/]].forEach(([i, alt]) => { if (alt.test(e.rounds[0].qs[i].q)) e.rounds[0].qs[i] = structuredClone(base.rounds[0].qs[i]); });
     e.ver = base.ver; store.set('pq:edits', e);
   }
   if (e?.ver === base.ver) full = e;
