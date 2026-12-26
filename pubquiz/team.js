@@ -3,6 +3,8 @@ const $ = s => document.querySelector(s), app = $('#app'), bar = $('#bar');
 const [, code = '', tv = ''] = location.hash.toUpperCase().match(/^#([A-Z0-9]{6})(-TV)?$/) || [];
 addEventListener('hashchange', () => location.reload());
 let S = null, me = null, net = null, online = 0, shown = '', slow = false, timer = 0, waitCopy = false;
+const pics = {}; // Bilder kommen getrennt vom Spielstand
+const pic = i => S.qs[i].img ? `<img class="pic" data-pic="${i}" alt="Bild zu Frage ${i + 1}" ${pics[S.r + '_' + i] ? `src="${pics[S.r + '_' + i]}"` : ''}>` : '';
 const K = 'pq:team:' + code;
 
 const setScene = low => { const c = low ? 'low' : ''; if ($('#scene').dataset.c !== c || !$('#scene').innerHTML) { $('#scene').innerHTML = scene(c); $('#scene').dataset.c = c; } };
@@ -33,7 +35,7 @@ function codeForm() {
 
 function nameForm() {
   setScene(); showBar('');
-  app.innerHTML = `<div class="stack"><h1>Hüttenquiz</h1><p>Vier Runden mit je acht Fragen. Ein Handy pro Team genügt.</p>
+  app.innerHTML = `<div class="stack"><h1>Hüttenquiz</h1><p>Fünf Runden, eine davon mit Bildern und Musik. Ein Handy pro Team genügt.</p>
   <form class="stack"><div><label for="team">Wie heißt euer Team?</label><input id="team" maxlength="40" autocomplete="off" required></div><button>Mitspielen</button><div id="msg"></div></form></div>`;
   app.querySelector('form').onsubmit = e => {
     e.preventDefault();
@@ -51,7 +53,7 @@ function nameForm() {
 function field(q, i, v) {
   const num = q.type === 'est' || q.type === 'num';
   const inp = q.type === 'set' ? `<textarea id="a${i}" rows="3" maxlength="200">${esc(v)}</textarea>` : `<input id="a${i}" maxlength="200" autocomplete="off" ${num ? 'inputmode="decimal"' : ''} value="${esc(v)}">`;
-  return `<li><span class="disc s">${i + 1}</span><label for="a${i}">${esc(q.q)}</label>${q.hint ? `<span class="note">${esc(q.hint)}</span>` : ''}${q.unit ? `<div class="unit">${inp}<span>${esc(q.unit)}</span></div>` : inp}</li>`;
+  return `<li><span class="disc s">${i + 1}</span><label for="a${i}">${esc(q.q)}</label>${pic(i)}${q.hint ? `<span class="note">${esc(q.hint)}</span>` : ''}${q.unit ? `<div class="unit">${inp}<span>${esc(q.unit)}</span></div>` : inp}</li>`;
 }
 
 function openRound() {
@@ -65,7 +67,7 @@ function openRound() {
 }
 
 const sols = () => S.sol.map((s, i) => { const m = S.marks?.[me?.id]?.[i];
-  return `<li><span class="disc s">${i + 1}</span><span>${esc(S.qs[i].q)}</span><span class="sol">${esc(s.sol)}</span>${s.info ? `<span class="note">${esc(s.info)}</span>` : ''}${me ? `<span class="ans">Ihr: ${esc(me.answers[S.r]?.a[i] || '–')} · <b>${fmt(m || 0)} P</b></span>` : s.best ? `<span class="note">${esc(s.best)}</span>` : ''}</li>`; }).join('');
+  return `<li><span class="disc s">${i + 1}</span><span>${esc(S.qs[i].q)}</span>${pic(i)}<span class="sol">${esc(s.sol)}</span>${s.info ? `<span class="note">${esc(s.info)}</span>` : ''}${me ? `<span class="ans">Ihr: ${esc(me.answers[S.r]?.a[i] || '–')} · <b>${fmt(m || 0)} P</b></span>` : s.best ? `<span class="note">${esc(s.best)}</span>` : ''}</li>`; }).join('');
 
 function draw() {
   document.body.dataset.r = S ? S.r : 0;
@@ -91,7 +93,7 @@ function drawTv() {
   document.body.classList.add('tv'); setScene();
   const j = joinUrl(code);
   if (S.phase === 'lobby') app.innerHTML = `<div class="cols"><div class="stack"><h1>Hüttenquiz Les Arcs</h1><p>QR-Code scannen, Teamnamen eingeben, fertig.</p><ul class="chips">${S.teams.map(t => `<li>${esc(t.name)}</li>`).join('') || '<li>Noch kein Team</li>'}</ul>${scene()}</div><div class="stack"><div class="qr">${qr(j)}</div><p>Code: <span class="code">${esc(code)}</span></p></div></div>`;
-  if (S.phase === 'open') app.innerHTML = roundHead(`${S.teams.filter(t => t.done).length} von ${S.teams.length} Teams haben abgegeben <span class="clock">${clock()}</span>`) + `<ol class="qs two">${S.qs.map((q, i) => `<li><span class="disc s">${i + 1}</span><span>${esc(q.q)}</span></li>`).join('')}</ol>`;
+  if (S.phase === 'open') app.innerHTML = roundHead(`${S.teams.filter(t => t.done).length} von ${S.teams.length} Teams haben abgegeben <span class="clock">${clock()}</span>`) + `<ol class="qs two">${S.qs.map((q, i) => `<li><span class="disc s">${i + 1}</span><span>${esc(q.q)}</span>${pic(i)}</li>`).join('')}</ol>`;
   if (S.phase === 'grade') app.innerHTML = roundHead('Runde beendet – es wird ausgewertet');
   if (S.phase === 'reveal') app.innerHTML = roundHead('Ergebnis der Runde') + `<div class="cols"><ol class="qs">${sols()}</ol><div>${board(S.board)}</div></div>`;
   if (S.phase === 'final') app.innerHTML = `<div class="stack"><h1>Endstand</h1>${board(S.board)}</div>`;
@@ -102,11 +104,12 @@ else {
   if (!tv) { me = store.get(K); if (!me?.id) me = null; }
   draw(); setTimeout(() => { slow = true; if (!S) draw(); }, 6000);
   const hello = () => net?.pub('hello', { t: Date.now() }, false);
-  net = await connect(code, ['s', ...(me ? ['t/' + me.id] : [])], {
+  net = await connect(code, ['s', 'm/+', ...(me ? ['t/' + me.id] : [])], {
     onOpen: () => setTimeout(() => { hello(); if (me && S && !acked()) push(); }, 300),
     onStatus: n => { online = n; if (!S) draw(); status(); },
     onMsg: (t, m) => {
       if (t === 's') { if (S && m.v <= S.v) return; S = m; draw(); }
+      else if (t.startsWith('m/')) { const i = +t.slice(2); if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.src) && Number.isInteger(m.r)) { pics[m.r + '_' + i] = m.src; if (S?.r === m.r) document.querySelectorAll(`[data-pic="${i}"]`).forEach(e => { e.src = m.src; }); } }
       else if (me && t === 't/' + me.id && m.rev > me.rev) { // Zweites Handy im selben Team
         const first = waitCopy; waitCopy = false; me = m; save();
         if (first || S?.phase !== 'open') { shown = ''; draw(); }
@@ -114,5 +117,5 @@ else {
       }
     }
   });
-  setInterval(() => { if (!S) hello(); }, 5000);
+  setInterval(() => { if (!S) hello(); else if (S.qs?.some((q, i) => q.img && !pics[S.r + '_' + i])) net.pub('hello', { img: true }, false); }, 5000);
 }

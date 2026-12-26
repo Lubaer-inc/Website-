@@ -2,7 +2,7 @@ import { esc, fmt, store, rnd, seal, unseal, passKey, connect, qr, joinUrl, scen
 import { score, num } from './wertung.js';
 const $ = s => document.querySelector(s), app = $('#app'), bar = $('#bar'), dlg = $('#dlg');
 const SALT = 'huettenquiz-2026';
-let pk, quiz, H, net, online = 0, pubT = 0;
+let pk, base, full, quiz, H, net, online = 0, pubT = 0;
 const R = () => quiz.rounds[H.r];
 const ids = () => Object.keys(H.teams);
 const showBar = h => { bar.hidden = !h; bar.firstElementChild.innerHTML = h || ''; };
@@ -12,9 +12,25 @@ async function unlock(pass) {
   const k = await passKey(pass, SALT);
   const r = await fetch('fragen.enc', { cache: 'no-cache' }); if (!r.ok) throw Error('net');
   const text = (await r.text()).trim();
-  try { quiz = await unseal(k, text); } catch { throw Error('pass'); }
+  try { base = await unseal(k, text); } catch { throw Error('pass'); }
   pk = k; store.set('pq:pass', pass);
+  load();
 }
+// Eigene Fragen liegen getrennt vom Spielstand und überleben „Neu anfangen“.
+function load() {
+  full = structuredClone(base);
+  let e = store.get('pq:edits'); const h = store.get('pq:host');
+  if (!e && h?.edits?.rounds) { // Änderungen aus der ersten Fassung übernehmen
+    e = structuredClone(base); h.edits.rounds.slice(0, 4).forEach((r, a) => r.qs.forEach((q, b) => { if (!(a === 1 && b === 6 && q.n === 630)) e.rounds[a].qs[b] = q; }));
+    store.set('pq:edits', e);
+  }
+  if (e?.ver === base.ver) full = e;
+  build();
+}
+// Leere Plätze der Medienrunde werden ausgelassen.
+const ready = q => !q.kind || (q.sol && (q.kind === 'song' || q.src));
+function build() { quiz = { rounds: full.rounds.map(r => ({ ...r, qs: r.qs.filter(ready) })) }; }
+const nextRound = r => quiz.rounds.findIndex((x, i) => i > r && !x.tie && x.qs.length);
 function login(msg = '') {
   $('#scene').innerHTML = scene();
   app.innerHTML = `<div class="stack"><h1>Quizleitung</h1><form class="stack"><div><label for="pass">Kennwort</label><input id="pass" autocomplete="off" autocapitalize="none" required></div><button>Öffnen</button><p class="err" role="alert">${msg}</p></form></div>`;
@@ -24,14 +40,14 @@ function login(msg = '') {
 function start() {
   const old = store.get('pq:host');
   if (old?.code) { H = old; return run(); }
-  app.innerHTML = `<div class="stack"><h1>Quizleitung</h1><button id="new">Neues Quiz starten</button>
+  app.innerHTML = `<div class="stack"><h1>Quizleitung</h1><button id="new">Neues Quiz starten</button><button class="alt" data-do="edit">Fragen, Bilder und Musik bearbeiten</button>
   <details><summary>Laufendes Quiz auf diesem Gerät übernehmen</summary><form class="stack"><div><label for="code">Code des laufenden Quiz</label><input id="code" maxlength="6" autocapitalize="characters" autocomplete="off" required></div><button class="alt">Übernehmen</button><p class="err" id="e"></p></form></details></div>`;
   $('#new').onclick = fresh;
   app.querySelector('form').onsubmit = async e => { e.preventDefault(); const code = $('#code').value.trim().toUpperCase(); $('#e').textContent = 'Suche …';
     let best = null; const n = await connect(code, ['h'], { onMsg: async (t, m) => { try { const h = await unseal(pk, m.x); if (!best || h.v > best.v) best = h; } catch {} } });
-    setTimeout(() => { n.end(); if (best) { H = best; save(); run(); } else $('#e').textContent = 'Unter diesem Code wurde kein Quiz gefunden.'; }, 6000); };
+    setTimeout(() => { n.end(); if (best) { H = best; if (H.edits) { full = H.edits; store.set('pq:edits', full); build(); } save(); run(); } else $('#e').textContent = 'Unter diesem Code wurde kein Quiz gefunden.'; }, 6000); };
 }
-function fresh() { H = { code: rnd(6), v: 0, phase: 'lobby', r: 0, teams: {}, marks: {}, shown: [], kicked: [], deadline: 0, edits: {} }; save(); run(); }
+function fresh() { H = { code: rnd(6), v: 0, phase: 'lobby', r: 0, teams: {}, marks: {}, shown: [], kicked: [], deadline: 0 }; save(); run(); }
 
 /* ---------- Zustand ---------- */
 const save = () => store.set('pq:host', H);
@@ -53,7 +69,7 @@ function ranking() {
 function publicState() {
   const q = R(), s = { v: H.v, phase: H.phase, r: H.r, name: q.name, tie: !!q.tie, deadline: H.deadline, kicked: H.kicked,
     teams: ids().map(id => ({ id, name: H.teams[id].name, done: !!H.teams[id].answers?.[H.r]?.done })), acks: Object.fromEntries(ids().map(id => [id, H.teams[id].rev])) };
-  if (['open', 'grade', 'reveal'].includes(H.phase)) s.qs = q.qs.map(({ q, type, unit, hint }) => ({ q, type, unit, hint }));
+  if (['open', 'grade', 'reveal'].includes(H.phase)) s.qs = q.qs.map(({ q, type, unit, hint, src }) => ({ q, type, unit, hint, img: !!src }));
   if (H.phase === 'reveal') { s.sol = q.qs.map((x, i) => ({ sol: x.sol, info: x.info, best: 'Richtig: ' + (ids().filter(id => H.marks[H.r][id]?.[i] === 1).map(id => H.teams[id].name).join(', ') || 'niemand') })); s.marks = H.marks[H.r]; }
   if (H.phase === 'reveal' || H.phase === 'final') s.board = ranking().map(({ d, ...x }) => x);
   return s;
@@ -62,7 +78,8 @@ function commit(redraw = true) {
   H.v = Math.max(Date.now(), H.v + 1); save(); if (redraw) draw();
   clearTimeout(pubT); pubT = setTimeout(send, 120);
 }
-async function send() { if (!net) return; net.pub('s', publicState()); net.pub('h', { x: await seal(pk, H) }); }
+async function send() { if (!net) return; net.pub('s', publicState()); net.pub('h', { x: await seal(pk, { ...H, edits: { ...full, rounds: full.rounds.map(r => ({ ...r, qs: r.qs.map(({ src, ...q }) => q) })) } }) }); }
+function sendPics() { if (net && ['open', 'grade', 'reveal'].includes(H.phase)) R().qs.forEach((q, i) => { if (q.src) net.pub('m/' + i, { r: H.r, src: q.src }); }); }
 
 function receive(id, m) {
   if (!/^[A-Z0-9]{10}$/.test(id) || m?.id !== id || H.kicked.includes(id) || typeof m.name !== 'string' || !(m.rev > (H.teams[id]?.rev || 0))) return;
@@ -76,7 +93,7 @@ function receive(id, m) {
 }
 
 /* ---------- Ablauf ---------- */
-const go = (phase, r = H.r) => { H.phase = phase; H.r = r; H.deadline = 0; scrollTo(0, 0); commit(); };
+const go = (phase, r = H.r) => { H.phase = phase; H.r = r; H.deadline = 0; scrollTo(0, 0); commit(); if (phase === 'open') sendPics(); };
 const open = r => go('open', r);
 const close = () => { autoMark(H.r); go('grade'); };
 const reveal = () => { if (!H.shown.includes(H.r)) H.shown.push(H.r); go('reveal'); };
@@ -84,7 +101,7 @@ setInterval(() => { if (H?.phase === 'open' && H.deadline) { const l = Math.ceil
 
 function draw() {
   document.body.dataset.r = H.r;
-  const q = R(), last = quiz.rounds.findIndex(x => x.tie) - 1, n = ids().length, low = H.phase !== 'lobby';
+  const q = R(), nx = nextRound(H.r), n = ids().length, low = H.phase !== 'lobby';
   if ($('#scene').dataset.l !== String(low)) { $('#scene').innerHTML = scene(low ? 'low' : ''); $('#scene').dataset.l = low; }
   const head = s => `<div class="head"><span class="disc">${q.tie ? '!' : H.r + 1}</span><div><h2>${esc(q.name)}</h2><p>${s}</p></div></div>`;
   const openDetails = [...app.querySelectorAll('details[open]')].map(d => d.id);
@@ -97,7 +114,7 @@ function draw() {
   if (H.phase === 'open') {
     const done = ids().filter(id => H.teams[id].answers?.[H.r]?.done).length;
     h = head(`${done} von ${n} Teams haben abgegeben`) + `<ul class="chips" style="margin-bottom:24px">${ids().map(id => { const a = H.teams[id].answers?.[H.r]; return `<li class="${a?.done ? 'ok' : ''}">${esc(H.teams[id].name)} · ${a?.done ? 'fertig' : `${(a?.a || []).filter(Boolean).length}/${q.qs.length}`}</li>`; }).join('')}</ul>
-    <h3 style="margin-bottom:16px">Zum Vorlesen</h3><ol class="qs">${q.qs.map((x, i) => `<li><span class="disc s">${i + 1}</span><span>${esc(x.q)}</span><details id="d${i}" style="border:0;padding:0"><summary class="note">Lösung</summary><span class="sol">${esc(x.sol)}</span></details></li>`).join('')}</ol>`;
+    <h3 style="margin-bottom:16px">Zum Vorlesen</h3><ol class="qs">${q.qs.map((x, i) => `<li><span class="disc s">${i + 1}</span><span>${esc(x.q)}</span>${x.src ? `<img class="pic" src="${x.src}" alt="">` : ''}${x.kind === 'song' && /^https:\/\//.test(x.link || '') ? `<a class="btn alt" target="_blank" rel="noopener" href="${esc(x.link)}">Song öffnen</a>` : ''}<details id="d${i}" style="border:0;padding:0"><summary class="note">Lösung</summary><span class="sol">${esc(x.sol)}</span></details></li>`).join('')}</ol>`;
     b = `${H.deadline ? '<span class="clock"></span>' : '<button class="alt" data-do="timer">2-Min.-Uhr</button>'}<button data-do="close">Runde schließen</button>`;
   }
   if (H.phase === 'grade') {
@@ -107,46 +124,81 @@ function draw() {
   if (H.phase === 'reveal') {
     const rk = ranking(), tieTop = rk.filter(t => t.rank === 1).length > 1;
     h = head('Ergebnis ist bei allen sichtbar') + board(rk) + `<p style="margin-top:16px"><button class="alt small" data-do="regrade">Wertung korrigieren</button></p>`;
-    b = H.r < last ? `<button data-do="next">Runde ${H.r + 2} starten</button>` : !q.tie && tieTop ? `<button data-do="tie">Stechfrage</button><button class="alt" data-do="final">Endstand</button>` : `<button data-do="final">Siegerehrung</button>`;
+    b = nx > 0 && !q.tie ? `<button data-do="next">Runde ${nx + 1} starten</button>` : !q.tie && tieTop ? `<button data-do="tie">Stechfrage</button><button class="alt" data-do="final">Endstand</button>` : `<button data-do="final">Siegerehrung</button>`;
   }
   if (H.phase === 'final') { h = `<div class="stack"><h1>Endstand</h1>${board(ranking())}</div>`; b = `<button class="alt" data-do="reset">Quiz beenden und löschen</button>`; }
   h += `<div style="margin-top:36px"><details id="more"><summary>Teams, Leinwand und Fragen</summary><div class="stack" style="padding-top:14px">
     <a class="btn alt" target="_blank" rel="noopener" href="./#${H.code}-tv">Leinwand-Ansicht öffnen</a>
     ${H.phase !== 'lobby' ? `<div class="qr">${qr(joinUrl(H.code))}</div><p>Code: <span class="code">${H.code}</span></p>` : ''}
     ${ids().map(id => `<div class="row"><span style="flex:1">${esc(H.teams[id].name)}</span><button class="alt small" data-do="kick" data-id="${id}">Entfernen</button></div>`).join('')}
-    <button class="alt" data-do="edit">Fragen ansehen und ändern</button>${H.phase !== 'final' ? '<button class="alt" data-do="reset">Neu anfangen</button>' : ''}</div></details>
+    <button class="alt" data-do="edit">Fragen, Bilder und Musik bearbeiten</button>${H.phase !== 'final' ? '<button class="alt" data-do="reset">Neu anfangen</button>' : ''}</div></details>
     <p class="note" id="st"></p></div>`;
   app.innerHTML = h; for (const d of openDetails) if (d) document.getElementById(d)?.setAttribute('open', ''); showBar(b); stat();
 }
 const stat = () => { const e = $('#st'); if (e) { e.textContent = online ? `Verbunden über ${online} von 3 Vermittlern. Lass diese Seite offen.` : 'Keine Verbindung. Prüfe das Internet – der Spielstand bleibt gespeichert.'; e.classList.toggle('err', !online); } };
 
 function ask(text, yes, fn) { dlg.innerHTML = `<div class="stack"><p>${esc(text)}</p><div class="row"><button id="y">${esc(yes)}</button><button class="alt" id="n">Abbrechen</button></div></div>`; $('#y').onclick = () => { dlg.close(); fn(); }; $('#n').onclick = () => dlg.close(); dlg.showModal(); }
+// Bilder werden auf dem Gerät verkleinert, damit sie schnell bei allen ankommen.
+async function shrink(file) {
+  const im = new Image(), u = URL.createObjectURL(file);
+  try { await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = u; }); } finally { URL.revokeObjectURL(u); }
+  for (const [max, ql] of [[1000, .75], [900, .6], [760, .55], [600, .5], [460, .45]]) {
+    const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, im.width * k | 0); c.height = Math.max(1, im.height * k | 0);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    const d = c.toDataURL('image/jpeg', ql); if (d.length < 90000) return d;
+  }
+  throw Error('groß');
+}
 function edit() {
-  dlg.innerHTML = `<form class="stack"><h2>Fragen</h2><p class="note">Gilt nur für dieses Quiz auf diesem Gerät.</p>${quiz.rounds.map((r, a) => `<details><summary>${esc(r.name)}</summary><div class="stack">${r.qs.map((q, b) => `<div class="stack" style="padding:12px 0"><label for="q${a}_${b}">Frage ${b + 1}</label><textarea id="q${a}_${b}" rows="3">${esc(q.q)}</textarea><label for="s${a}_${b}">Lösung</label><input id="s${a}_${b}" value="${esc(q.sol)}">${q.type === 'text' ? `<label for="k${a}_${b}">Gilt als richtig (mit Komma trennen)</label><input id="k${a}_${b}" value="${esc(q.a.join(', '))}">` : q.n !== undefined ? `<label for="n${a}_${b}">Richtige Zahl</label><input id="n${a}_${b}" value="${esc(String(q.n).replace('.', ','))}">` : ''}</div>`).join('')}</div></details>`).join('')}<div class="row"><button>Speichern</button><button type="button" class="alt" id="n">Abbrechen</button></div></form>`;
+  const f = structuredClone(full), played = r => H && (H.shown.includes(r) || (H.r === r && H.phase !== 'lobby'));
+  const inp = (id, l, v, x = '') => `<label for="${id}">${l}</label><input id="${id}" value="${esc(v)}" ${x}>`;
+  const slot = (q, a, b) => { const k = `${a}_${b}`; return `<div class="slot stack" id="slot${k}"><b>${q.kind === 'img' ? 'Bild' : 'Song'} ${b + 1}</b>
+    <div><label for="t${k}">Art</label><select id="t${k}" data-kind="${k}" style="font:18px Barlow;min-height:48px;width:100%"><option value="img" ${q.kind === 'img' ? 'selected' : ''}>Bild</option><option value="song" ${q.kind === 'song' ? 'selected' : ''}>Musik</option></select></div>
+    <div>${inp('q' + k, 'Frage', q.q)}</div>
+    ${q.kind === 'img' ? `<div><label for="f${k}">Bild auswählen</label><input type="file" id="f${k}" data-file="${k}" accept="image/*"></div><img class="thumb" id="i${k}" alt="Vorschau" ${q.src ? `src="${q.src}"` : 'hidden'}><div>${inp('s' + k, 'Lösung', q.sol)}</div><div>${inp('k' + k, 'Gilt auch als richtig (mit Komma trennen)', (q.a || []).join(', '))}</div>`
+    : `<div>${inp('ti' + k, 'Titel', q.title || '')}</div><div>${inp('ar' + k, 'Interpret', q.artist || '')}</div><div>${inp('li' + k, 'Link zum Abspielen (nur für dich)', q.link || '', 'inputmode="url" placeholder="https://open.spotify.com/…"')}</div>`}</div>`; };
+  const std = (q, a, b) => { const k = `${a}_${b}`; return `<div class="stack" style="padding:12px 0"><label for="q${k}">Frage ${b + 1}</label><textarea id="q${k}" rows="3">${esc(q.q)}</textarea>${inp('s' + k, 'Lösung', q.sol)}${q.type === 'text' ? inp('k' + k, 'Gilt als richtig (mit Komma trennen)', q.a.join(', ')) : q.n !== undefined ? inp('n' + k, 'Richtige Zahl', String(q.n).replace('.', ',')) : ''}</div>`; };
+  dlg.innerHTML = `<form class="stack"><h2>Fragen bearbeiten</h2><p class="note">Gespeichert wird nur auf diesem Gerät. Leite das Quiz also auch mit diesem Gerät.</p>${f.rounds.map((r, a) => `<details ${r.media ? 'open' : ''}><summary>${esc(r.name)}</summary>${played(a) ? '<p class="warn">Diese Runde läuft schon oder ist gespielt und lässt sich nicht mehr ändern.</p>' : `<div class="stack">${r.media ? '<p class="note">Leere Plätze werden im Quiz ausgelassen. Musik spielst du selbst ab.</p>' : ''}${r.qs.map((q, b) => q.kind ? slot(q, a, b) : std(q, a, b)).join('')}</div>`}</details>`).join('')}<p class="err" id="ee" role="alert"></p><div class="row"><button>Speichern</button><button type="button" class="alt" id="n">Abbrechen</button></div></form>`;
+  const form = dlg.querySelector('form'), at = k => { const [a, b] = k.split('_'); return f.rounds[a].qs[b]; };
   $('#n').onclick = () => dlg.close();
-  dlg.querySelector('form').onsubmit = e => { e.preventDefault();
-    quiz.rounds.forEach((r, a) => r.qs.forEach((q, b) => { const v = p => document.getElementById(`${p}${a}_${b}`)?.value.trim(); q.q = v('q') || q.q; q.sol = v('s') || q.sol; if (v('k')) q.a = v('k').split(',').map(x => x.trim()).filter(Boolean); if (v('n')) { const x = parseFloat(v('n').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); if (isFinite(x)) q.n = x; } }));
-    H.edits = quiz; dlg.close(); commit(); };
+  form.onchange = async e => {
+    const { kind, file } = e.target.dataset;
+    if (kind) { const [a, b] = kind.split('_'), img = e.target.value === 'img';
+      f.rounds[a].qs[b] = img ? { kind: 'img', type: 'text', q: 'Wer oder was ist hier zu sehen?', a: [], sol: '' } : { kind: 'song', type: 'set', need: 2, half: 1, q: 'Welcher Song läuft gerade?', hint: 'Titel und Interpret: je ½ Punkt', items: [], sol: '' };
+      document.getElementById('slot' + kind).outerHTML = slot(f.rounds[a].qs[b], a, +b); document.getElementById('t' + kind).focus(); }
+    if (file && e.target.files[0]) { $('#ee').textContent = ''; try { const src = await shrink(e.target.files[0]); at(file).src = src; const im = document.getElementById('i' + file); im.src = src; im.hidden = false; } catch { $('#ee').textContent = 'Dieses Bild ließ sich nicht lesen. Nimm am besten ein JPG, PNG oder einen Screenshot.'; } }
+  };
+  form.onsubmit = e => { e.preventDefault(); const list = s => s.split(',').map(x => x.trim()).filter(Boolean), miss = [];
+    f.rounds.forEach((r, a) => { if (played(a)) return; r.qs.forEach((q, b) => { const v = p => document.getElementById(`${p}${a}_${b}`)?.value.trim() || '';
+      q.q = v('q') || q.q;
+      if (q.kind === 'song') { q.title = v('ti'); q.artist = v('ar'); q.link = v('li'); if (!q.title !== !q.artist) miss.push(`Song ${b + 1}: Titel und Interpret fehlen noch`); q.items = [[q.title, q.title.replace(/\s*[([].*$/, '')].filter(Boolean), [q.artist, ...q.artist.split(/\s*(?:,|&| feat\.? | ft\.? )\s*/), ...q.artist.split(/\s*(?:,|&| feat\.? | ft\.? )\s*/).map(x => x.split(' ').pop()).filter(x => x.length > 3)].filter(Boolean)]; q.sol = q.title && q.artist ? `${q.title} – ${q.artist}` : ''; return; }
+      if (q.kind === 'img') { q.sol = v('s'); q.a = list(v('k')); if (q.sol && !q.a.includes(q.sol)) q.a.unshift(q.sol); if (!q.sol !== !q.src) miss.push(`Bild ${b + 1}: ${q.src ? 'Lösung' : 'Bild'} fehlt noch`); return; }
+      q.sol = v('s') || q.sol; if (v('k')) q.a = list(v('k'));
+      if (v('n')) { const x = parseFloat(v('n').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); if (isFinite(x)) q.n = x; } }); });
+    if (miss.length) { $('#ee').textContent = miss.join('. ') + '.'; return; }
+    store.set('pq:edits', f); if (JSON.stringify(store.get('pq:edits')) !== JSON.stringify(f)) { $('#ee').textContent = 'Speichern ging nicht. Der Speicher des Browsers ist voll oder gesperrt (privater Modus?).'; return; }
+    full = f; build(); dlg.close(); if (H) commit(); };
   dlg.showModal();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || dlg.contains(b)) return;
+  if (!H) { if (b.dataset.do === 'edit') edit(); return; }
   if (b.classList.contains('mark')) { const m = H.marks[H.r][b.dataset.id], i = b.dataset.i; m[i] = { 0: 1, 1: .5, .5: 0 }[m[i] ?? 0]; b.dataset.m = m[i]; b.textContent = fmt(m[i]); save(); return; }
   const last = quiz ? quiz.rounds.findIndex(x => x.tie) : 0;
   ({
-    next: () => open(H.phase === 'lobby' ? 0 : H.r + 1), tie: () => open(last), close, reveal, reopen: () => go('open'), regrade: () => go('grade'), final: () => go('final'),
+    next: () => open(nextRound(H.phase === 'lobby' ? -1 : H.r)), tie: () => open(last), close, reveal, reopen: () => go('open'), regrade: () => go('grade'), final: () => go('final'),
     timer: () => { H.deadline = Date.now() + 120000; commit(); }, edit,
     kick: () => ask(`Team „${H.teams[b.dataset.id].name}“ entfernen?`, 'Entfernen', () => { const id = b.dataset.id; H.kicked.push(id); delete H.teams[id]; for (const m of Object.values(H.marks)) delete m[id]; net.clear('t/' + id); commit(); }),
-    reset: () => ask('Alle Teams, Antworten und Punkte dieses Quiz werden gelöscht. Das lässt sich nicht rückgängig machen.', 'Löschen', () => { clearTimeout(pubT); for (const id of [...ids(), ...H.kicked]) net.clear('t/' + id); net.clear('s'); net.clear('h'); store.del('pq:host'); setTimeout(() => location.reload(), 1200); })
+    reset: () => ask('Alle Teams, Antworten und Punkte dieses Quiz werden gelöscht. Das lässt sich nicht rückgängig machen.', 'Löschen', () => { clearTimeout(pubT); for (const id of [...ids(), ...H.kicked]) net.clear('t/' + id); net.clear('s'); net.clear('h'); for (let i = 0; i < 12; i++) net.clear('m/' + i); store.del('pq:host'); setTimeout(() => location.reload(), 1200); })
   })[b.dataset.do]?.();
 });
 
 async function run() {
-  if (H.edits?.rounds) quiz = H.edits;
-  draw(); let ht = 0;
+  delete H.edits; save();
+  draw(); let ht = 0, it = 0;
   net = await connect(H.code, ['t/+', 'hello'], {
-    onOpen: () => setTimeout(send, 400), onStatus: n => { online = n; stat(); },
-    onMsg: (t, m) => { if (t === 'hello') { clearTimeout(ht); ht = setTimeout(send, 250); } else if (t.startsWith('t/')) receive(t.slice(2), m); }
+    onOpen: () => setTimeout(() => { send(); sendPics(); }, 400), onStatus: n => { online = n; stat(); },
+    onMsg: (t, m) => { if (t === 'hello') { if (m.img) { clearTimeout(it); it = setTimeout(sendPics, 400); } clearTimeout(ht); ht = setTimeout(send, 250); } else if (t.startsWith('t/')) receive(t.slice(2), m); }
   });
   const lock = async () => { try { if (document.visibilityState === 'visible') await navigator.wakeLock?.request('screen'); } catch {} };
   lock(); document.addEventListener('visibilitychange', lock); document.addEventListener('click', lock, { once: true });

@@ -58,7 +58,7 @@ export async function connect(code, subs, { onMsg, onOpen, onStatus }) {
 export function qr(url) { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); }
 export const joinUrl = code => new URL('./', location.href).href.split('#')[0] + '#' + code;
 
-export const scene = (cls = '') => `<svg class="scene ${cls}" viewBox="0 0 900 380" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Bergpanorama mit vier farbigen Pisten">
+export const scene = (cls = '') => `<svg class="scene ${cls}" viewBox="0 0 900 380" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Bergpanorama mit fünf farbigen Abfahrten">
 <defs><linearGradient id="hi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f78bd"/><stop offset="1" stop-color="#a8dcf3"/></linearGradient></defs>
 <rect width="900" height="380" fill="url(#hi)"/><circle cx="742" cy="82" r="34" fill="#fff3c4"/>
 <path d="M0 250 90 176 150 206 250 120 330 186 420 140 520 206 610 150 700 200 790 132 900 214V380H0Z" fill="#8fc4e4"/>
@@ -70,10 +70,11 @@ export const scene = (cls = '') => `<svg class="scene ${cls}" viewBox="0 0 900 3
 <path d="M440 84C400 150 330 178 300 232S170 300 120 352" stroke="#1565c0"/>
 <path d="M448 90C438 160 390 190 398 246S330 320 316 360" stroke="#157a3c"/>
 <path d="M458 88C484 160 452 206 484 254S500 330 540 362" stroke="#cf2027"/>
+<path d="M463 86C512 150 512 204 548 248S622 314 652 356" stroke="#a84300" stroke-dasharray="2 14"/>
 <path d="M466 82C540 130 560 200 610 238S720 300 770 350" stroke="#16181c"/></g>
 <g font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="24" fill="#fff" text-anchor="middle" stroke-width="3">
-<circle cx="240" cy="284" r="19" fill="#1565c0" stroke="#fff"/><circle cx="380" cy="288" r="19" fill="#157a3c" stroke="#fff"/><circle cx="488" cy="296" r="19" fill="#cf2027" stroke="#fff"/><circle cx="654" cy="270" r="19" fill="#16181c" stroke="#fff"/>
-<text x="240" y="292">1</text><text x="380" y="296">2</text><text x="488" y="304">3</text><text x="654" y="278">4</text></g>
+<circle cx="240" cy="284" r="19" fill="#1565c0" stroke="#fff"/><circle cx="380" cy="288" r="19" fill="#157a3c" stroke="#fff"/><circle cx="488" cy="296" r="19" fill="#cf2027" stroke="#fff"/><circle cx="582" cy="290" r="19" fill="#a84300" stroke="#fff"/><circle cx="654" cy="270" r="19" fill="#16181c" stroke="#fff"/>
+<text x="240" y="292">1</text><text x="380" y="296">2</text><text x="488" y="304">3</text><text x="582" y="298">5</text><text x="654" y="278">4</text></g>
 <g fill="#1d5b4b"><path d="M40 372 62 306 84 372Z"/><path d="M78 376 94 326 110 376Z"/><path d="M806 374 830 300 854 374Z"/><path d="M846 378 864 324 882 378Z"/><path d="M200 378 212 344 224 378Z"/></g></svg>`;
 
 export const board = (rows, meId) => { const max = Math.max(1, ...rows.map(r => r.total));
