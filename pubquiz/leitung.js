@@ -1,5 +1,5 @@
 import { esc, fmt, store, rnd, seal, unseal, passKey, connect, qr, joinUrl, scene, board } from './common.js';
-import { score, num } from './wertung.js';
+import { score, num } from './wertung.js?v=10';
 const $ = s => document.querySelector(s), app = $('#app'), bar = $('#bar'), dlg = $('#dlg');
 const SALT = 'huettenquiz-2026';
 let pk, base, full, quiz, H, net, online = 0, pubT = 0;
@@ -52,6 +52,11 @@ function load() {
   }
   if (e?.ver === 8) { // Runde 2 komplett neu
     e.rounds[1] = structuredClone(base.rounds[1]);
+    e.ver = 9;
+  }
+  if (e?.ver === 9) { // Mont-Blanc-Frage mit 3 Punkten statt Courmayeur
+    const q = e.rounds[3].qs, i = q.findIndex(x => /Mont-Blanc-Tunnel nach Italien/.test(x.q)), neu = structuredClone(base.rounds[3].qs[6]);
+    if (i >= 0) q[i] = neu; else if (!q.some(x => x.type === 'parts')) q.push(neu);
     e.ver = base.ver; store.set('pq:edits', e);
   }
   if (e?.ver === base.ver) full = e;
@@ -97,10 +102,10 @@ function ranking() {
   return rows;
 }
 function publicState() {
-  const q = R(), s = { v: H.v, phase: H.phase, r: H.r, name: q.name, tie: !!q.tie, deadline: H.deadline, k: H.k || 0, kicked: H.kicked,
+  const q = R(), s = { v: H.v, phase: H.phase, r: H.r, name: q.name, tie: !!q.tie, max: q.qs.reduce((a, x) => a + (x.max || 1), 0), deadline: H.deadline, k: H.k || 0, kicked: H.kicked,
     teams: ids().map(id => ({ id, name: H.teams[id].name, done: !!H.teams[id].answers?.[H.r]?.done })), acks: Object.fromEntries(ids().map(id => [id, H.teams[id].rev])) };
   if (['open', 'grade', 'reveal'].includes(H.phase)) s.qs = q.qs.map(({ q, type, hint, src }, i) => H.phase === 'open' && i >= (H.k || 0) ? { q: '', type } : { q, type, hint, img: !!src });
-  if (H.phase === 'reveal') { s.sol = q.qs.map((x, i) => ({ sol: x.sol, info: x.info, best: 'Richtig: ' + (ids().filter(id => H.marks[H.r][id]?.[i] === 1).map(id => H.teams[id].name).join(', ') || 'niemand') })); s.marks = H.marks[H.r]; }
+  if (H.phase === 'reveal') { s.sol = q.qs.map((x, i) => ({ sol: x.sol, info: x.info, best: 'Richtig: ' + (ids().filter(id => H.marks[H.r][id]?.[i] === (x.max || 1)).map(id => H.teams[id].name).join(', ') || 'niemand') })); s.marks = H.marks[H.r]; }
   if (H.phase === 'reveal' || H.phase === 'final') s.board = ranking().map(({ d, ...x }) => x);
   return s;
 }
@@ -156,7 +161,7 @@ function draw() {
       : `${H.deadline ? '<span class="clock"></span>' : ''}<button class="alt" data-do="back" ${k ? '' : 'disabled'}>Zurück</button><button data-do="fwd">${k < q.qs.length ? 'Weiter' : H.deadline ? 'Zur Übersicht' : 'Übersicht + 5 Min.'}</button>`;
   }
   if (H.phase === 'grade') {
-    h = head('Auswertung – nur du siehst das') + `<p>Die Wertung ist ein Vorschlag. Tippe auf eine Punktzahl, um sie zu ändern (0, ½, 1).</p><div class="stack">${q.qs.map((x, i) => `<section class="grade"><p><b>${i + 1}.</b> ${esc(x.q)}</p><p class="sol">${esc(x.sol)}</p><table>${ids().map(id => { const m = H.marks[H.r]?.[id]?.[i] ?? 0; return `<tr><td>${esc(H.teams[id].name)}</td><td class="ans">${esc(ans(id, H.r, i) || '–')}</td><td><button class="mark" data-m="${m}" data-id="${id}" data-i="${i}" aria-label="Punkte ${m}">${fmt(m)}</button></td></tr>`; }).join('')}</table></section>`).join('')}</div>`;
+    h = head('Auswertung – nur du siehst das') + `<p>Die Wertung ist ein Vorschlag. Tippe auf eine Punktzahl, um sie zu ändern.</p><div class="stack">${q.qs.map((x, i) => `<section class="grade"><p><b>${i + 1}.</b> ${esc(x.q)}</p><p class="sol">${esc(x.sol)}</p><table>${ids().map(id => { const m = H.marks[H.r]?.[id]?.[i] ?? 0; return `<tr><td>${esc(H.teams[id].name)}</td><td class="ans">${esc(ans(id, H.r, i) || '–')}</td><td><button class="mark" data-m="${m}" data-part="${m > 0 && m < (x.max || 1)}" data-id="${id}" data-i="${i}" aria-label="Punkte ${m}">${fmt(m)}</button></td></tr>`; }).join('')}</table></section>`).join('')}</div>`;
     b = `<button class="alt" data-do="reopen">Wieder öffnen</button><button data-do="reveal">Veröffentlichen</button>`;
   }
   if (H.phase === 'reveal') {
@@ -224,7 +229,7 @@ function edit() {
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || dlg.contains(b)) return;
   if (!H) { if (b.dataset.do === 'edit') edit(); return; }
-  if (b.classList.contains('mark')) { const m = H.marks[H.r][b.dataset.id], i = b.dataset.i; m[i] = { 0: 1, 1: .5, .5: 0 }[m[i] ?? 0]; b.dataset.m = m[i]; b.textContent = fmt(m[i]); save(); return; }
+  if (b.classList.contains('mark')) { const m = H.marks[H.r][b.dataset.id], i = b.dataset.i, max = R().qs[i].max || 1, old = m[i] ?? 0; m[i] = max > 1 ? (old >= max ? 0 : Math.floor(old) + 1) : { 0: 1, 1: .5, .5: 0 }[old]; b.dataset.m = m[i]; b.dataset.part = m[i] > 0 && m[i] < max; b.ariaLabel = `Punkte ${m[i]}`; b.textContent = fmt(m[i]); save(); return; }
   const last = quiz ? quiz.rounds.findIndex(x => x.tie) : 0;
   ({
     next: () => open(nextRound(H.phase === 'lobby' ? -1 : H.r)), tie: () => open(last), close, reveal, reopen: () => { H.k = sum(); go('open'); }, fwd: () => step(1), back: () => step(-1), more: () => { H.deadline = Math.max(H.deadline, Date.now()) + MIN; commit(); }, regrade: () => go('grade'), final: () => go('final'),

@@ -81,7 +81,7 @@ function draw() {
   if (S.phase === 'lobby') app.innerHTML = `<div class="stack"><h1>${esc(me.name)}</h1><p>Ihr seid dabei. Gleich geht es los – lasst diese Seite offen.</p><h3>Teams bisher</h3><ul class="chips">${S.teams.map(t => `<li>${esc(t.name)}</li>`).join('')}</ul></div>`;
   if (S.phase === 'grade') app.innerHTML = roundHead('Runde beendet') + '<p>Der Quizmaster wertet aus. Das Ergebnis erscheint gleich hier.</p>';
   if (S.phase === 'reveal') { const sum = (S.marks?.[me.id] || []).reduce((a, b) => a + b, 0);
-    app.innerHTML = roundHead(S.tie ? 'Auflösung' : `${fmt(sum)} von ${S.qs.length} Punkten`) + `<h3>Zwischenstand</h3>${board(S.board, me.id)}<h3 style="margin:28px 0 16px">Lösungen</h3><ol class="qs">${sols()}</ol>`; scrollTo(0, 0); }
+    app.innerHTML = roundHead(S.tie ? 'Auflösung' : `${fmt(sum)} von ${S.max || S.qs.length} Punkten`) + `<h3>Zwischenstand</h3>${board(S.board, me.id)}<h3 style="margin:28px 0 16px">Lösungen</h3><ol class="qs">${sols()}</ol>`; scrollTo(0, 0); }
   if (S.phase === 'final') { const t = S.board.find(b => b.id === me.id);
     app.innerHTML = `<div class="stack"><h1>${t?.rank === 1 ? 'Gewonnen!' : t ? `Platz ${t.rank}` : 'Endstand'}</h1>${board(S.board, me.id)}</div>`; scrollTo(0, 0); }
 }

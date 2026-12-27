@@ -37,6 +37,7 @@ export function score(q, answers) {
   }
   for (const [id, a] of Object.entries(answers)) {
     if (q.type === 'num') out[id] = num(a) === q.n ? 1 : 0;
+    else if (q.type === 'parts') { const v = num(a, 1, q.unit); out[id] = q.items.filter(k => hit(a, k)).length + (v !== null && Math.abs(v - q.n) <= q.tol ? 1 : 0); }
     else if (q.type === 'set') { const c = q.items.filter(k => hit(a, k)).length; out[id] = c >= q.need ? 1 : c >= q.half ? .5 : 0; }
     else out[id] = hit(a, q.a) ? 1 : 0;
   }
